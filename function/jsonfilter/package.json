@@ -1,0 +1,23 @@
+{
+    "name"          : "node-red-node-jsonfilter",
+    "version"       : "0.1.0",
+    "description"   : "A Node-RED node that filters a JSON object using a list of strings and regular expressions matched against keys, paths or values.",
+    "dependencies"  : {
+    },
+    "repository" : {
+        "type":"git",
+        "url":"https://github.com/node-red/node-red-nodes.git",
+        "directory": "tree/master/function/jsonfilter"
+    },
+    "license": "Apache-2.0",
+    "keywords": [ "node-red", "json", "filter", "regex" ],
+    "node-red"      : {
+        "version": ">=2.0.0",
+        "nodes"     : {
+            "jsonfilter": "jsonfilter.js"
+        }
+    },
+    "engines": {
+        "node": ">=14.0.0"
+    }
+}
