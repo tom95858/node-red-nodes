@@ -1,0 +1,148 @@
+<script type="text/html" data-template-name="jsonfilter">
+    <div class="form-row">
+        <label for="node-input-property"><i class="fa fa-ellipsis-h"></i> Property</label>
+        <input type="text" id="node-input-property" style="width:70%;"/>
+    </div>
+    <div class="form-row">
+        <label for="node-input-action"><i class="fa fa-filter"></i> Action</label>
+        <select id="node-input-action" style="width:70%;">
+            <option value="keep">Keep only matching parts</option>
+            <option value="remove">Remove matching parts</option>
+        </select>
+    </div>
+    <div class="form-row">
+        <label for="node-input-target"><i class="fa fa-crosshairs"></i> Match on</label>
+        <select id="node-input-target" style="width:70%;">
+            <option value="key">Key names (at any depth)</option>
+            <option value="path">Full key path (e.g. a.b[0].c)</option>
+            <option value="value">Values (strings, numbers, booleans)</option>
+            <option value="any">Key, path or value</option>
+        </select>
+    </div>
+    <div class="form-row node-input-rules-container-row">
+        <label style="width:auto;"><i class="fa fa-list"></i> Patterns</label>
+        <ol id="node-input-rules-container"></ol>
+    </div>
+    <div class="form-row">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-ignoreCase" style="display:inline-block; width:auto; vertical-align:top;">
+        <label for="node-input-ignoreCase" style="width:auto;">Ignore case</label>
+    </div>
+    <div class="form-row">
+        <label>&nbsp;</label>
+        <input type="checkbox" id="node-input-dropEmpty" style="display:inline-block; width:auto; vertical-align:top;">
+        <label for="node-input-dropEmpty" style="width:auto;">Don't send a message if the result is empty</label>
+    </div>
+    <div class="form-row">
+        <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+        <input type="text" id="node-input-name" placeholder="Name" style="width:70%;">
+    </div>
+</script>
+
+<script type="text/html" data-help-name="jsonfilter">
+    <p>Filters a JSON object using a list of literal strings and regular expressions.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object | array | string</span></dt>
+        <dd>The JSON to filter. A string is parsed as JSON first. A different
+        message property can be chosen in the node's settings.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object | array</span></dt>
+        <dd>A new copy of the input with only the matching parts kept, or with the
+        matching parts removed.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>Each pattern is either a <b>string</b>, which must match exactly, or a
+    <b>regular expression</b>, which matches if it is found anywhere in the text
+    (use <code>^</code> and <code>$</code> to anchor it).</p>
+    <p><b>Match on</b> chooses what the patterns are tested against:</p>
+    <ul>
+        <li><b>Key names</b> - the name of a property at any depth, e.g. <code>temperature</code>.</li>
+        <li><b>Full key path</b> - the path from the top of the object, e.g.
+        <code>sensors.kitchen.temperature</code> or <code>items[0].id</code>.</li>
+        <li><b>Values</b> - string, number, boolean or null values, compared as text.</li>
+        <li><b>Key, path or value</b> - any of the above.</li>
+    </ul>
+    <p>When a key or path matches, its whole value (including anything nested
+    below it) is kept or removed. In <i>keep</i> mode the parents of a match are
+    kept so the structure of the object is preserved. Array elements that are kept
+    are packed together, so their indexes may change.</p>
+    <h4>Example</h4>
+    <p>With patterns <code>id</code> (string) and <code>^temp</code> (regex),
+    matching on key names in keep mode,
+    <code>{"id":7,"name":"kitchen","temp_c":21,"data":{"temp_f":70,"rh":40}}</code>
+    becomes <code>{"id":7,"temp_c":21,"data":{"temp_f":70}}</code>.</p>
+</script>
+
+<script type="text/javascript">
+    RED.nodes.registerType("jsonfilter", {
+        color: "#E2D96E",
+        category: "function",
+        defaults: {
+            name: {value:""},
+            property: {value:"payload", required:true},
+            action: {value:"keep"},
+            target: {value:"key"},
+            rules: {value:[{t:"str", v:""}]},
+            ignoreCase: {value:false},
+            dropEmpty: {value:false}
+        },
+        inputs: 1,
+        outputs: 1,
+        icon: "font-awesome/fa-filter",
+        label: function() {
+            if (this.name) { return this.name; }
+            var n = (this.rules || []).filter(function(r) { return r.v; }).length;
+            return "json filter" + (n ? " (" + n + ")" : "");
+        },
+        labelStyle: function() {
+            return this.name ? "node_label_italic" : "";
+        },
+        paletteLabel: "json filter",
+        oneditprepare: function() {
+            if (!this.property) { $("#node-input-property").val("payload"); }
+            if (!this.action) { $("#node-input-action").val("keep"); }
+            if (!this.target) { $("#node-input-target").val("key"); }
+            $("#node-input-property").typedInput({default:"msg", types:["msg"]});
+            $("#node-input-rules-container").css("min-height", "150px").css("min-width", "450px").editableList({
+                addItem: function(container, i, rule) {
+                    var input = $("<input/>", {class:"node-input-rule-value", type:"text"})
+                        .css({width:"100%"}).appendTo(container);
+                    input.typedInput({default:"str", types:["str", "re"]});
+                    input.typedInput("type", rule.t || "str");
+                    input.typedInput("value", rule.v || "");
+                },
+                sortable: true,
+                removable: true
+            });
+            var rules = this.rules || [];
+            for (var i = 0; i < rules.length; i++) {
+                $("#node-input-rules-container").editableList("addItem", rules[i]);
+            }
+        },
+        oneditsave: function() {
+            var rules = [];
+            $("#node-input-rules-container").editableList("items").each(function() {
+                var input = $(this).find(".node-input-rule-value");
+                var v = input.typedInput("value");
+                if (v !== "") {
+                    rules.push({t:input.typedInput("type"), v:v});
+                }
+            });
+            this.rules = rules;
+        },
+        oneditresize: function(size) {
+            var rows = $("#dialog-form>div:not(.node-input-rules-container-row)");
+            var height = size.height;
+            for (var i = 0; i < rows.length; i++) {
+                height -= $(rows[i]).outerHeight(true);
+            }
+            var editorRow = $("#dialog-form>div.node-input-rules-container-row");
+            height -= (parseInt(editorRow.css("marginTop")) + parseInt(editorRow.css("marginBottom")));
+            height += 16;
+            $("#node-input-rules-container").editableList("height", height);
+        }
+    });
+</script>
